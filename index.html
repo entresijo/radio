@@ -1233,7 +1233,7 @@ player.addEventListener('waiting', manejarHipo);
 player.addEventListener('stalled', manejarHipo);
 
 function manejarHipo(ev) {
-  if (ev && ev.type) anotar(ev.type);
+  if (ev && ev.type) anotar(ev.type + (ev.type === 'waiting' && !hipoActivo ? redInfo() : ''));
   if (!quiereSonar || conectando || reconectando || enEspera) return;
   setAnillo(true, false, .85);
   // El reloj arranca en el PRIMER aviso, no en cada uno: una conexión que
@@ -1345,6 +1345,34 @@ setInterval(() => {
     manejarHipo();
   }
 }, LATIDO_MS);
+
+/* ── ¿LA FALLA ES DE LA RED O DEL NAVEGADOR? [S7 · 22/11] ─────────
+   Registros del 15 al 22/11 (Edge, la PC de la casa): decenas de 'waiting'
+   con entrega a cuentagotas, y todo lo de afuera sano — ping a 0 % de
+   pérdida, descarga medida desde la misma PC a 24.021 B/s sin un solo
+   segundo bajo 18.000, encoder entrando perfecto. En esa PC había 11 GB de
+   Chrome, 10 GB de paginación y dos eventos de memoria agotada de Windows.
+   Hipótesis: el navegador se queda sin CPU/memoria y no atiende el audio.
+   Para distinguirlo en el próximo episodio, un reloj de 1 s que anota
+   cuando el hilo del reproductor se queda DEMORADO (la pestaña visible y
+   un timer que llega >2,5 s tarde = el navegador estuvo sin correr), y una
+   foto de lo que el navegador cree de la red al empezar cada 'waiting'.
+   Sólo mira, no decide nada. Una anotación cada 10 s como mucho. */
+let tsReloj = Date.now(), ultimaAnotDemora = 0;
+setInterval(() => {
+  const ahora = Date.now(), demora = ahora - tsReloj - 1000;
+  tsReloj = ahora;
+  if (document.hidden || !quiereSonar || demora < 1500) return;
+  if (ahora - ultimaAnotDemora < 10000) return;
+  ultimaAnotDemora = ahora;
+  anotar('navegador demorado: un timer de 1 s llegó ' + (demora / 1000).toFixed(1) + ' s tarde');
+}, 1000);
+function redInfo() {
+  try {
+    const c = navigator.connection;
+    return c ? ' · red: ' + (c.effectiveType || '?') + ' rtt ' + c.rtt + ' ms, ' + c.downlink + ' Mb/s' : '';
+  } catch (e) { return ''; }
+}
 
 /* ── El botón responde a la INTENCIÓN, nunca al estado ───────── */
 function accionar() {
